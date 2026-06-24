@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador Didático de TPU — Array Sistólico</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --panel:#ffffff; --ink:#202124; --muted:#5f6368;
+    --cell:#2b2b2e; --cell-edge:#3c3c40; --sub:#48484d;
+    --blue:#4285F4; --red:#EA4335; --yellow:#FBBC05; --green:#34A853;
+    --line:#dadce0; --accbg:#1b5e20;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+    background:var(--bg); color:var(--ink); line-height:1.5;
+  }
+  header{
+    background:linear-gradient(120deg,#1a73e8,#34A853); color:#fff;
+    padding:22px 26px;
+  }
+  header h1{margin:0;font-size:22px;font-weight:700}
+  header p{margin:4px 0 0;font-size:13px;opacity:.92}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 18px 60px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:18px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  .card h2{margin:0 0 10px;font-size:15px;letter-spacing:.3px;text-transform:uppercase;color:var(--muted)}
+
+  /* ----- Controles ----- */
+  .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  button{
+    font:inherit;font-weight:600;border:0;border-radius:8px;padding:9px 16px;cursor:pointer;
+    background:#1a73e8;color:#fff;transition:.15s;
+  }
+  button:hover{filter:brightness(1.07)}
+  button.sec{background:#e8eaed;color:#202124}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .cyc{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700;font-size:15px}
+  .cyc b{color:#1a73e8;font-size:20px}
+  .speed{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+  input[type=range]{accent-color:#1a73e8}
+
+  /* ----- Layout do simulador ----- */
+  .sim{
+    display:grid;
+    grid-template-columns:auto auto 1fr;
+    grid-template-rows:auto auto;
+    gap:10px; align-items:start;
+  }
+  .corner{}
+  .topfeed,.leftfeed{}
+  .arrayArea{}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);margin-top:14px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .dot{width:12px;height:12px;border-radius:3px;display:inline-block}
+
+  /* feeders (fitas de entrada) */
+  .feedlabel{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
+  .frow{display:flex;gap:4px;margin-bottom:4px;align-items:center}
+  .ftoken{
+    width:30px;height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;
+    font-weight:700;font-size:13px;background:#e8eef9;color:var(--blue);border:1px solid #cfe0fb;
+  }
+  .ftoken.w{background:#fde9e7;color:var(--red);border-color:#f7cfca}
+  .ftoken.empty{background:transparent;border:1px dashed #d0d3d8;color:transparent}
+  .ftoken.hot{outline:3px solid var(--yellow);transform:scale(1.06);box-shadow:0 0 0 2px #fff}
+  .tcol{display:flex;flex-direction:column;gap:4px;align-items:center}
+
+  /* array de PEs */
+  .grid{display:grid;gap:8px}
+  .pe{
+    position:relative;width:84px;height:84px;border-radius:10px;background:var(--cell);
+    border:1px solid var(--cell-edge);display:flex;flex-direction:column;align-items:center;justify-content:center;
+    color:#e8eaed;transition:.18s;
+  }
+  .pe .acc{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;color:#fff}
+  .pe .acclbl{font-size:9px;color:#9aa0a6;letter-spacing:.5px;margin-top:-2px}
+  .pe .ain{position:absolute;left:4px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:700;color:#8ab4f8}
+  .pe .bin{position:absolute;top:4px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:700;color:#f28b82}
+  .pe .prod{position:absolute;bottom:5px;font-size:9.5px;color:var(--yellow);font-weight:600}
+  .pe.mac{background:#243447;border-color:var(--blue);box-shadow:0 0 0 2px rgba(66,133,244,.35)}
+  .pe.done{background:var(--accbg);border-color:var(--green)}
+  .pe.done .acc{color:#b9f6ca}
+  .pe .idx{position:absolute;right:4px;bottom:3px;font-size:8px;color:#5f6368}
+  .arrowRow{position:absolute;left:-7px;top:50%;transform:translateY(-50%);color:var(--blue);font-size:12px}
+
+  /* output */
+  .outwrap{display:flex;flex-direction:column;align-items:center;gap:6px}
+  .outlabel{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .ogrid{display:grid;gap:6px}
+  .ocell{
+    width:46px;height:46px;border-radius:8px;border:1px solid var(--line);background:#fafafa;
+    display:flex;align-items:center;justify-content:center;font-weight:700;font-variant-numeric:tabular-nums;
+    color:#bdc1c6;transition:.2s;font-size:15px;
+  }
+  .ocell.filled{background:#e6f4ea;border-color:var(--green);color:#137333}
+
+  /* memória */
+  .memory{margin-top:14px;background:repeating-linear-gradient(90deg,#f6e6a8,#f6e6a8 18px,#f1dd8e 18px,#f1dd8e 36px);
+    border:1px solid #e0c96a;border-radius:8px;padding:10px 14px;display:flex;align-items:center;gap:16px}
+  .memory .mlbl{font-size:11px;font-weight:700;color:#7a5c00;letter-spacing:1px;text-transform:uppercase}
+  .seg{background:#1a0000;border-radius:6px;padding:4px 10px;color:#ff3b30;font-family:"Courier New",monospace;
+    font-weight:700;font-size:24px;text-shadow:0 0 8px rgba(255,59,48,.8);letter-spacing:2px}
+  .memory .mflow{flex:1;font-size:12px;color:#7a5c00}
+
+  /* narração */
+  .narr{background:#f8f9fb;border-left:4px solid #1a73e8;border-radius:0 8px 8px 0;padding:12px 14px;font-size:14px;min-height:46px}
+  .narr code{background:#eef1f6;padding:1px 5px;border-radius:4px;font-size:13px}
+
+  /* editor de matrizes */
+  .mats{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+  .matbox h3{margin:0 0 8px;font-size:13px;color:var(--muted)}
+  .mgrid{display:grid;gap:5px}
+  .mgrid input{width:42px;height:36px;text-align:center;border:1px solid var(--line);border-radius:6px;font:inherit;font-weight:600}
+  .mgrid.a input{color:var(--blue)}
+  .mgrid.b input{color:var(--red)}
+  .sizesel{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-bottom:12px}
+  select{font:inherit;padding:6px 8px;border-radius:6px;border:1px solid var(--line)}
+
+  /* explicações */
+  details{border:1px solid var(--line);border-radius:8px;margin-bottom:8px;background:#fff}
+  summary{cursor:pointer;padding:12px 14px;font-weight:600;font-size:14px}
+  details[open] summary{border-bottom:1px solid var(--line)}
+  .dbody{padding:12px 16px;font-size:14px;color:#3c4043}
+  .dbody ul{margin:8px 0;padding-left:20px}
+  .k{color:var(--blue);font-weight:700}
+  .w{color:var(--red);font-weight:700}
+  @media(max-width:760px){
+    .sim{grid-template-columns:1fr;overflow-x:auto}
+    .pe{width:64px;height:64px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🧠 Simulador Didático de TPU — Array Sistólico</h1>
+  <p>Como uma Tensor Processing Unit (Google) multiplica matrizes em hardware, ciclo a ciclo • Trabalho de Arquitetura de Computadores</p>
+</header>
+
+<div class="wrap">
+
+  <!-- CONTROLES -->
+  <div class="card">
+    <div class="controls">
+      <button id="play">▶ Reproduzir</button>
+      <button id="step" class="sec">⏭ Passo</button>
+      <button id="back" class="sec">⏮ Voltar</button>
+      <button id="reset" class="sec">↺ Reiniciar</button>
+      <div class="speed">Velocidade
+        <input type="range" id="speed" min="120" max="1400" value="650" step="20">
+      </div>
+      <div class="cyc">Ciclo de <i>clock</i>: <b id="cyc">0</b> / <span id="cycmax">0</span></div>
+    </div>
+  </div>
+
+  <!-- SIMULADOR -->
+  <div class="card">
+    <h2>Unidade de Multiplicação Matricial (MXU)</h2>
+    <div class="sim">
+      <div class="corner"></div>
+      <div class="topfeed" id="topfeed"></div>
+      <div></div>
+
+      <div class="leftfeed" id="leftfeed"></div>
+      <div class="arrayArea"><div class="grid" id="grid"></div></div>
+      <div class="outwrap">
+        <div class="outlabel">OUTPUT — Resultado C = A × B</div>
+        <div class="ogrid" id="ogrid"></div>
+      </div>
+    </div>
+
+    <div class="memory">
+      <div class="mlbl">Memória<br>(HBM)</div>
+      <div class="seg" id="seg">0</div>
+      <div class="mflow" id="mflow">Pesos e ativações fluem da memória de alta largura de banda para o array.</div>
+    </div>
+
+    <div class="legend">
+      <span><i class="dot" style="background:#8ab4f8"></i> Ativação <b style="color:#4285F4">A</b> (entra pela esquerda →)</span>
+      <span><i class="dot" style="background:#f28b82"></i> Peso <b style="color:#EA4335">B</b> (entra por cima ↓)</span>
+      <span><i class="dot" style="background:#243447;border:1px solid #4285F4"></i> Célula calculando (MAC)</span>
+      <span><i class="dot" style="background:#1b5e20"></i> Célula finalizada → escreve no OUTPUT</span>
+    </div>
+  </div>
+
+  <!-- NARRAÇÃO -->
+  <div class="card">
+    <h2>O que está acontecendo neste ciclo</h2>
+    <div class="narr" id="narr">Pressione <b>Reproduzir</b> ou <b>Passo</b> para iniciar a simulação.</div>
+  </div>
+
+  <!-- EDITOR -->
+  <div class="card">
+    <h2>Edite as matrizes de entrada</h2>
+    <div class="sizesel">
+      Tamanho do array (N×N):
+      <select id="size">
+        <option value="2">2 × 2</option>
+        <option value="3">3 × 3</option>
+        <option value="4" selected>4 × 4</option>
+        <option value="5">5 × 5</option>
+      </select>
+      <button id="apply">Aplicar e reiniciar</button>
+    </div>
+    <div class="mats">
+      <div class="matbox"><h3 style="color:#4285F4">Matriz A (ativações)</h3><div class="mgrid a" id="mA"></div></div>
+      <div class="matbox"><h3 style="color:#EA4335">Matriz B (pesos)</h3><div class="mgrid b" id="mB"></div></div>
+    </div>
+  </div>
+
+  <!-- EXPLICAÇÕES -->
+  <div class="card">
+    <h2>Entenda a teoria</h2>
+
+    <details open><summary>O que é uma TPU?</summary>
+      <div class="dbody">
+        Uma <b>TPU (Tensor Processing Unit)</b> é um circuito integrado de aplicação específica (<b>ASIC</b>)
+        projetado pelo Google para acelerar redes neurais. Diferente de uma CPU (poucos núcleos genéricos) ou
+        de uma GPU (milhares de núcleos), a TPU dedica a maior parte do silício a uma única operação dominante
+        em <i>deep learning</i>: a <b>multiplicação de matrizes</b>. Ela faz isso com um <b>array sistólico</b> de
+        milhares de unidades MAC trabalhando em paralelo.
+      </div>
+    </details>
+
+    <details><summary>Array sistólico: a ideia central</summary>
+      <div class="dbody">
+        “Sistólico” vem de <i>sístole</i> (batimento do coração): os dados pulsam pela malha de células a cada
+        ciclo de <i>clock</i>, como sangue bombeado.
+        <ul>
+          <li>Cada quadrado escuro é uma <b>célula de processamento (PE)</b> com um multiplicador e um somador.</li>
+          <li>As <span class="k">ativações (A)</span> entram pela <b>esquerda</b> e caminham para a <b>direita</b>, uma célula por ciclo.</li>
+          <li>Os <span class="w">pesos (B)</span> entram por <b>cima</b> e descem, uma célula por ciclo.</li>
+          <li>O dado é <b>reutilizado</b> ao atravessar a malha — buscado da memória uma vez, usado em várias células. Isso reduz drasticamente o tráfego de memória, o maior gargalo de energia.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details><summary>MAC — Multiplica e Acumula</summary>
+      <div class="dbody">
+        Cada célula PE(i,j) executa a operação fundamental do cálculo de matrizes:
+        <p style="text-align:center;font-size:16px"><code>acumulador += A[i][k] × B[k][j]</code></p>
+        A cada ciclo ela recebe uma ativação (esquerda) e um peso (cima), <b>multiplica</b> os dois e
+        <b>soma</b> ao seu acumulador interno. Após N ciclos úteis, o acumulador contém o elemento final
+        <code>C[i][j]</code>, que é então enviado ao OUTPUT. Esse padrão "multiplica-e-acumula" é o que a TPU
+        repete trilhões de vezes por segundo.
+      </div>
+    </details>
+
+    <details><summary>Por que as entradas entram "escalonadas" (skew)?</summary>
+      <div class="dbody">
+        Repare nas fitas de entrada: a linha 1 começa 1 ciclo depois da linha 0, a linha 2 começa 2 ciclos
+        depois, e assim por diante (formato de escada). Esse atraso é o <b>escalonamento (skewing)</b>.
+        Ele garante que, na célula PE(i,j), a ativação <code>A[i][k]</code> e o peso <code>B[k][j]</code>
+        cheguem <b>exatamente no mesmo ciclo</b> — no instante <code>t = i + j + k</code> — para serem
+        multiplicados juntos. Sem o skew, os dados certos não se encontrariam na hora certa.
+      </div>
+    </details>
+
+    <details><summary>Por que isso é eficiente?</summary>
+      <div class="dbody">
+        <ul>
+          <li><b>Paralelismo massivo:</b> em um array N×N, até N² multiplicações acontecem por ciclo.</li>
+          <li><b>Pouco acesso à memória:</b> cada dado lido da memória é reaproveitado por uma fileira inteira de células (a CPU/GPU releria a cada operação).</li>
+          <li><b>Pipeline natural:</b> assim que um dado sai de uma célula, já entra na próxima — o array nunca fica ocioso.</li>
+          <li><b>Simplicidade do circuito:</b> só existem conexões entre vizinhos (esquerda→direita, cima→baixo), o que economiza fios e energia e permite altíssima frequência.</li>
+        </ul>
+      </div>
+    </details>
+  </div>
+
+  <p style="font-size:12px;color:#80868b;text-align:center">
+    Modelo de array sistólico <i>output-stationary</i> (Kung–Leiserson). Construído como material didático.
+  </p>
+</div>
+
+<script>
+/* ===========================================================
+   MOTOR DE SIMULAÇÃO — array sistólico output-stationary
+   C = A × B, com A (NxN) e B (NxN). PE(i,j) acumula C[i][j].
+   - Ativação A[i][k] injetada na ESQUERDA da linha i no ciclo (i+k).
+   - Peso     B[k][j] injetado no TOPO    da coluna j no ciclo (j+k).
+   - Ambos chegam juntos a PE(i,j) no ciclo t = i+j+k.
+   =========================================================== */
+let N = 4;
+let A, B, frames, maxCycle, cur = 0, timer = null, playing = false;
+
+function defaults(n){
+  // matrizes-exemplo com inteiros pequenos
+  const baseA=[[1,2,3,4],[5,6,7,8],[9,1,2,3],[4,5,6,7],[2,3,4,5]];
+  const baseB=[[1,0,2,1,3],[0,1,1,2,0],[2,1,0,1,1],[1,2,1,0,2],[0,1,2,1,1]];
+  A=[];B=[];
+  for(let i=0;i<n;i++){A.push(baseA[i].slice(0,n));B.push(baseB[i].slice(0,n));}
+}
+
+function simulate(){
+  N = A.length;
+  // estado das células: registradores a,b e acumulador
+  let pe = Array.from({length:N},()=>Array.from({length:N},()=>({a:null,b:null,acc:0})));
+  maxCycle = 3*(N-1)+1;          // último MAC em t=3(N-1); +1 ciclo de descanso
+  frames = [];
+
+  const leftFeed=(i,t)=>{const k=t-i; return (k>=0&&k<N)?{val:A[i][k],k}:null;};
+  const topFeed =(j,t)=>{const k=t-j; return (k>=0&&k<N)?{val:B[k][j],k}:null;};
+
+  for(let t=0;t<=maxCycle;t++){
+    const next = Array.from({length:N},()=>Array.from({length:N},()=>({})));
+    const snap = {cycle:t, pe:[], outputs:[], leftHi:[], topHi:[]};
+
+    for(let i=0;i<N;i++){
+      snap.leftHi[i] = (t-i>=0&&t-i<N)? (t-i): null;
+    }
+    for(let j=0;j<N;j++){
+      snap.topHi[j] = (t-j>=0&&t-j<N)? (t-j): null;
+    }
+
+    for(let i=0;i<N;i++){
+      snap.pe[i]=[]; snap.outputs[i]=[];
+      for(let j=0;j<N;j++){
+        const aIn = (j===0)? leftFeed(i,t) : pe[i][j-1].a;
+        const bIn = (i===0)? topFeed(j,t)  : pe[i-1][j].b;
+        let acc = pe[i][j].acc, mac=false;
+        if(aIn && bIn){ acc = pe[i][j].acc + aIn.val*bIn.val; mac=true; }
+        next[i][j] = {a:aIn, b:bIn, acc};
+        const done = t >= (i+j+N-1);
+        snap.pe[i][j] = {acc, aIn, bIn, mac, done};
+        snap.outputs[i][j] = done ? acc : null;
+      }
+    }
+    pe = next;
+    frames.push(snap);
+  }
+}
+
+/* ===========================  RENDER  =========================== */
+const $=(id)=>document.getElementById(id);
+
+function buildStatic(){
+  // grid de PEs
+  const grid=$('grid'); grid.style.gridTemplateColumns=`repeat(${N},84px)`;
+  grid.innerHTML='';
+  for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+    const d=document.createElement('div'); d.className='pe'; d.id=`pe-${i}-${j}`;
+    d.innerHTML=`<div class="bin"></div><div class="ain"></div>
+      <div class="acc">0</div><div class="acclbl">Σ</div>
+      <div class="prod"></div><div class="idx">${i},${j}</div>`;
+    grid.appendChild(d);
+  }
+  // fita de pesos (topo) — escalonada por coluna
+  const tf=$('topfeed'); tf.innerHTML='<div class="feedlabel">Pesos B (entram ↓)</div>';
+  const trow=document.createElement('div'); trow.style.display='flex'; trow.style.gap='8px';
+  for(let j=0;j<N;j++){
+    const col=document.createElement('div'); col.className='tcol'; col.style.width='84px';
+    for(let s=0;s<j;s++){const e=document.createElement('div');e.className='ftoken w empty';e.textContent='·';col.appendChild(e);}
+    for(let k=0;k<N;k++){const e=document.createElement('div');e.className='ftoken w';e.id=`tf-${j}-${k}`;e.textContent=B[k][j];col.appendChild(e);}
+    trow.appendChild(col);
+  }
+  tf.appendChild(trow);
+  // fita de ativações (esquerda) — escalonada por linha
+  const lf=$('leftfeed'); lf.innerHTML='<div class="feedlabel">Ativações A (entram →)</div>';
+  for(let i=0;i<N;i++){
+    const row=document.createElement('div'); row.className='frow'; row.style.height='84px';
+    for(let s=0;s<i;s++){const e=document.createElement('div');e.className='ftoken empty';e.textContent='·';row.appendChild(e);}
+    for(let k=0;k<N;k++){const e=document.createElement('div');e.className='ftoken';e.id=`lf-${i}-${k}`;e.textContent=A[i][k];row.appendChild(e);}
+    lf.appendChild(row);
+  }
+  // output
+  const og=$('ogrid'); og.style.gridTemplateColumns=`repeat(${N},46px)`; og.innerHTML='';
+  for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+    const c=document.createElement('div'); c.className='ocell'; c.id=`oc-${i}-${j}`; c.textContent='—';
+    og.appendChild(c);
+  }
+  $('cycmax').textContent=maxCycle;
+}
+
+function renderFrame(idx){
+  const f=frames[idx]; cur=idx;
+  $('cyc').textContent=f.cycle;
+  $('seg').textContent=String(f.cycle).padStart(2,'0');
+
+  // PEs
+  let macCount=0; const examples=[]; let newlyDone=[];
+  for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+    const p=f.pe[i][j], el=$(`pe-${i}-${j}`);
+    el.className='pe'+(p.mac?' mac':'')+(p.done?' done':'');
+    el.querySelector('.acc').textContent=p.acc;
+    el.querySelector('.ain').textContent=p.aIn?p.aIn.val:'';
+    el.querySelector('.bin').textContent=p.bIn?p.bIn.val:'';
+    const prod=el.querySelector('.prod');
+    if(p.mac){
+      prod.textContent=`${p.aIn.val}×${p.bIn.val}`;
+      macCount++;
+      if(examples.length<2) examples.push(`PE(${i},${j}): A[${i}][${p.aIn.k}]×B[${p.bIn.k}][${j}] = ${p.aIn.val}×${p.bIn.val} = ${p.aIn.val*p.bIn.val}`);
+    } else prod.textContent='';
+    // detecta output recém finalizado
+    if(p.done && (idx===0 || frames[idx-1].pe[i][j].done===false)) newlyDone.push(`C[${i}][${j}]=${p.acc}`);
+  }
+
+  // outputs
+  for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+    const v=f.outputs[i][j], c=$(`oc-${i}-${j}`);
+    if(v!==null){c.textContent=v;c.classList.add('filled');}
+    else{c.textContent='—';c.classList.remove('filled');}
+  }
+
+  // feeders highlight
+  for(let i=0;i<N;i++)for(let k=0;k<N;k++){
+    const e=$(`lf-${i}-${k}`); if(e) e.classList.toggle('hot', f.leftHi[i]===k);
+  }
+  for(let j=0;j<N;j++)for(let k=0;k<N;k++){
+    const e=$(`tf-${j}-${k}`); if(e) e.classList.toggle('hot', f.topHi[j]===k);
+  }
+
+  // narração
+  let msg;
+  if(macCount===0 && f.cycle===0) msg='Ciclo 0: os primeiros dados começam a entrar no array.';
+  else if(macCount===0) msg=`Ciclo ${f.cycle}: os dados úteis já passaram — o array está esvaziando o <i>pipeline</i> e gravando os últimos resultados.`;
+  else{
+    msg=`Ciclo ${f.cycle}: <b>${macCount} célula(s)</b> executam MAC simultaneamente (paralelismo). `;
+    msg+='Exemplos: '+examples.map(e=>`<code>${e}</code>`).join(' · ');
+  }
+  if(newlyDone.length) msg+=`<br>✅ Resultado(s) finalizado(s) e enviado(s) ao OUTPUT: <code>${newlyDone.join(', ')}</code>`;
+  if(f.cycle===maxCycle) msg+='<br><b>Cálculo completo!</b> A matriz C = A × B está pronta no OUTPUT.';
+  $('narr').innerHTML=msg;
+  $('mflow').textContent = f.cycle<maxCycle
+    ? 'Pesos e ativações fluem da memória para o array, escalonados no tempo (skew).'
+    : 'Transferência concluída — resultado disponível.';
+
+  $('back').disabled = idx===0;
+}
+
+/* ===========================  CONTROLES  =========================== */
+function go(idx){ if(idx<0)idx=0; if(idx>maxCycle)idx=maxCycle; renderFrame(idx); }
+function step(){ if(cur<maxCycle) go(cur+1); else stop(); }
+function stop(){ playing=false; clearInterval(timer); timer=null; $('play').textContent='▶ Reproduzir'; }
+function play(){
+  if(playing){stop();return;}
+  if(cur>=maxCycle) go(0);
+  playing=true; $('play').textContent='⏸ Pausar';
+  const tick=()=>{ if(cur>=maxCycle){stop();return;} step(); };
+  timer=setInterval(tick, +$('speed').value);
+}
+$('play').onclick=play;
+$('step').onclick=()=>{stop();step();};
+$('back').onclick=()=>{stop();go(cur-1);};
+$('reset').onclick=()=>{stop();go(0);};
+$('speed').oninput=()=>{ if(playing){clearInterval(timer);timer=setInterval(()=>{if(cur>=maxCycle){stop();return;}step();},+$('speed').value);} };
+
+/* editor de matrizes */
+function buildEditor(){
+  const n=N;
+  const mA=$('mA'), mB=$('mB');
+  mA.style.gridTemplateColumns=`repeat(${n},42px)`;
+  mB.style.gridTemplateColumns=`repeat(${n},42px)`;
+  mA.innerHTML=''; mB.innerHTML='';
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+    const a=document.createElement('input');a.type='number';a.value=A[i][j];a.dataset.i=i;a.dataset.j=j;a.dataset.m='A';mA.appendChild(a);
+    const b=document.createElement('input');b.type='number';b.value=B[i][j];b.dataset.i=i;b.dataset.j=j;b.dataset.m='B';mB.appendChild(b);
+  }
+}
+$('apply').onclick=()=>{
+  const n=+$('size').value;
+  // lê valores atuais do editor (se o tamanho mudou, regenera defaults)
+  if(n!==N){ N=n; defaults(n); }
+  else{
+    document.querySelectorAll('#mA input').forEach(inp=>A[inp.dataset.i][inp.dataset.j]=parseFloat(inp.value)||0);
+    document.querySelectorAll('#mB input').forEach(inp=>B[inp.dataset.i][inp.dataset.j]=parseFloat(inp.value)||0);
+  }
+  init();
+};
+$('size').onchange=()=>{ const n=+$('size').value; if(n!==N){ N=n; defaults(n); buildEditor(); } };
+
+/* boot */
+function init(){
+  stop();
+  simulate();
+  buildStatic();
+  buildEditor();
+  go(0);
+}
+defaults(N);
+init();
+</script>
+</body>
+</html>
